@@ -4,6 +4,23 @@ Instructions for AI coding assistants and developers working on the hermes-agent
 
 **Never give up on the right solution.**
 
+## AI Business Website Runtime (Maintained Fork)
+
+See [walkthrough.md](walkthrough.md) for the walkthrough of the multi-site implementation.
+
+This project has been transformed into a maintained, multi-tenant "AI Business Website Runtime" starting point.
+In this architecture, the **public website serves as the main UI** (cloned, generated, and served statically), while **Hermes runs as the hidden business brain** in the background.
+
+Key elements of this runtime:
+1. **Multi-Tenancy**: The database (`state.db`) holds a `sites` table, letting Hermes manage multiple client/business sites.
+2. **Hidden Brain Ingestion**: The public sites feature a telemetry capture script (`analytics.js`) that pushes events (page views, cart clicks, lead submissions) to `/api/sites/{site_id}/events`.
+3. **Approval Gated Actions**: Destructive or publishing actions recommended by the AI (such as changing checkout structures or hero text rewrites) are placed in the `agent_actions` table and require manual approval via the Owner Dashboard.
+4. **Site Switched Owner Dashboard**: The React-based admin dashboard has been extended with an active **Site Switcher** dropdown in the sidebar and three custom tabs:
+   - **Overview** (`web/src/pages/BusinessOverview.tsx`): Telemetry stats, leads, recent events, and a scoped chat panel to query Hermes.
+   - **Pages** (`web/src/pages/BusinessPages.tsx`): Static HTML page listing, SEO meta review, and source code viewer.
+   - **Actions** (`web/src/pages/BusinessActions.tsx`): A pending queue to approve/reject recommended AI actions.
+5. **Independent Execution**: Public websites are fully self-sufficient static pages. They load fast, have premium Rocket Orange theme colors, and send event pings asynchronously so they keep working even if Hermes is offline.
+
 ## Development Environment
 
 ```bash
@@ -1170,3 +1187,14 @@ not the specific names.
 
 Reviewers should reject new change-detector tests; authors should convert
 them into invariants before re-requesting review.
+
+## Workspace Memory Integration
+
+To support multi-agent pair programming and ensure continuity across disconnected sessions, the agent's system prompt automatically loads workspace-level working memory.
+
+At session initialization, `build_context_files_prompt` in `agent/prompt_builder.py` walks up from `TERMINAL_CWD` to the git root to discover and load:
+1. `memory/team_brain.md` (Shared Team Learnings)
+2. `WORKING_MEMORY.json` (Structured JSON Mirror)
+
+These files are scanned for potential security injections and appended to the **Project Context** system prompt tier. This provides Hermes with immediate, direct knowledge of all registered bug fixes, user configurations, and team lessons.
+
