@@ -98,6 +98,24 @@ def _find_hermes_md(cwd: Path) -> Optional[Path]:
     return None
 
 
+def _find_workspace_file(cwd: Path, filename: str) -> Optional[Path]:
+    """Discover the nearest workspace file by walking up to git repository root.
+
+    Returns the file path if found, or None.
+    """
+    stop_at = _find_git_root(cwd)
+    current = cwd.resolve()
+
+    for directory in [current, *current.parents]:
+        candidate = directory / filename
+        if candidate.is_file():
+            return candidate
+        # Stop walking at the git root (or filesystem root).
+        if stop_at and directory == stop_at:
+            break
+    return None
+
+
 def _strip_yaml_frontmatter(content: str) -> str:
     """Remove optional YAML frontmatter (``---`` delimited) from *content*.
 
@@ -1547,6 +1565,32 @@ def build_context_files_prompt(cwd: Optional[str] = None, skip_soul: bool = Fals
         soul_content = load_soul_md()
         if soul_content:
             sections.append(soul_content)
+
+    # Discover and load team brain / working memory files (learnings, instincts, fixes)
+    working_memory_sections = []
+
+    team_brain_path = _find_workspace_file(cwd_path, "memory/team_brain.md")
+    if team_brain_path:
+        try:
+            content = team_brain_path.read_text(encoding="utf-8").strip()
+            if content:
+                content = _scan_context_content(content, "memory/team_brain.md")
+                working_memory_sections.append(f"### memory/team_brain.md\n\n{content}")
+        except Exception as e:
+            logger.debug("Could not read team_brain.md: %s", e)
+
+    working_memory_path = _find_workspace_file(cwd_path, "WORKING_MEMORY.json")
+    if working_memory_path:
+        try:
+            content = working_memory_path.read_text(encoding="utf-8").strip()
+            if content:
+                content = _scan_context_content(content, "WORKING_MEMORY.json")
+                working_memory_sections.append(f"### WORKING_MEMORY.json\n\n```json\n{content}\n```")
+        except Exception as e:
+            logger.debug("Could not read WORKING_MEMORY.json: %s", e)
+
+    if working_memory_sections:
+        sections.append("## Shared Brain & Working Memory (Learnings and Fixes)\n\n" + "\n\n".join(working_memory_sections))
 
     if not sections:
         return ""
